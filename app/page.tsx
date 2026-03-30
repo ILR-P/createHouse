@@ -1,65 +1,140 @@
-import Image from "next/image";
+import { readdir } from "node:fs/promises";
+import path from "node:path";
 
-export default function Home() {
+import type { Metadata } from "next";
+
+import RoomPlayground from "./room-playground";
+
+type AssetCategory = "floor" | "wall" | "frame" | "furniture";
+
+type Asset = {
+  path: string;
+  name: string;
+  width: number;
+  height: number;
+  category: AssetCategory;
+};
+
+type FrameTiles = {
+  top?: Asset;
+  bottom?: Asset;
+  sideLeft?: Asset;
+  sideRight?: Asset;
+  topLeft?: Asset;
+  topRight?: Asset;
+  bottomLeft?: Asset;
+  bottomRight?: Asset;
+};
+
+export const metadata: Metadata = {
+  title: "CreateHouse Playground",
+  description: "Design your room with floors, walls, and furniture sprites.",
+};
+
+async function collectFiles(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        return collectFiles(fullPath);
+      }
+
+      return [fullPath];
+    }),
+  );
+
+  return files.flat();
+}
+
+function parseAsset(fullPath: string): Asset | null {
+  if (!fullPath.endsWith(".png")) {
+    return null;
+  }
+
+  const publicRoot = path.join(process.cwd(), "public");
+  const relativePublicPath = path
+    .relative(publicRoot, fullPath)
+    .split(path.sep)
+    .join("/");
+  const webPath = `/${relativePublicPath}`;
+  const fileName = path.basename(fullPath, ".png");
+  const parts = fullPath.split(path.sep);
+  const sizePart = [...parts].reverse().find((part) => /^\d+x\d+$/i.test(part));
+  const [width, height] = sizePart
+    ? sizePart.split("x").map((value) => Number.parseInt(value, 10))
+    : [16, 16];
+
+  const lowerFileName = fileName.toLowerCase();
+  const isFrameTile =
+    lowerFileName.startsWith("top") ||
+    lowerFileName.startsWith("bottom") ||
+    lowerFileName.startsWith("sideleft") ||
+    lowerFileName.startsWith("sideright");
+
+  let category: AssetCategory = "furniture";
+  if (lowerFileName.startsWith("floor_")) {
+    category = "floor";
+  } else if (lowerFileName.startsWith("wall_")) {
+    category = "wall";
+  } else if (isFrameTile) {
+    category = "frame";
+  }
+
+  return {
+    path: webPath,
+    name: fileName.replace(/_/g, " "),
+    width,
+    height,
+    category,
+  };
+}
+
+function byName(a: Asset, b: Asset) {
+  return a.path.localeCompare(b.path);
+}
+
+export default async function Home() {
+  const assetDirectory = path.join(process.cwd(), "public", "Assets");
+  const files = await collectFiles(assetDirectory);
+  const allAssets = files
+    .map(parseAsset)
+    .filter((asset): asset is Asset => asset !== null);
+
+  const floors = allAssets
+    .filter((asset) => asset.category === "floor")
+    .sort(byName);
+  const walls = allAssets
+    .filter((asset) => asset.category === "wall")
+    .sort(byName);
+  const frameAssets = allAssets
+    .filter((asset) => asset.category === "frame")
+    .sort(byName);
+  const furniture = allAssets
+    .filter((asset) => asset.category === "furniture")
+    .sort(byName);
+
+  const frameTiles: FrameTiles = {
+    top: frameAssets.find((asset) => asset.name.startsWith("top ")),
+    bottom: frameAssets.find((asset) => asset.name.startsWith("bottom ")),
+    sideLeft: frameAssets.find((asset) => asset.name.startsWith("sideleft")),
+    sideRight: frameAssets.find((asset) => asset.name.startsWith("sideright")),
+    topLeft: frameAssets.find((asset) => asset.name.startsWith("topleft")),
+    topRight: frameAssets.find((asset) => asset.name.startsWith("topright")),
+    bottomLeft: frameAssets.find((asset) =>
+      asset.name.startsWith("bottomleft"),
+    ),
+    bottomRight: frameAssets.find((asset) =>
+      asset.name.startsWith("bottomright"),
+    ),
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+    <RoomPlayground
+      floors={floors}
+      walls={walls}
+      frameTiles={frameTiles}
+      furniture={furniture}
+    />
   );
 }
